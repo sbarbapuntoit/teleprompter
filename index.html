@@ -111,7 +111,7 @@
   <button id="btnCinema" title="Tutto schermo (F)">⛶</button>
   <button id="btnLog" hidden title="Copia il registro del microfono">📋 Registro</button>
   <span id="fileName"></span>
-  <span id="ver" title="Versione dell'app">v1</span>
+  <span id="ver" title="Versione dell'app">v2</span>
   <span id="msg" hidden></span>
 </div>
 <div id="cinemaBar">
@@ -1025,8 +1025,28 @@ async function syncWakeLock() {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') syncWakeLock();
+  if (document.visibilityState === 'visible') { syncWakeLock(); checkUpdate(); }
 });
+
+// --- aggiornamento automatico ---
+// Safari tiene la pagina in memoria (GitHub: 10 minuti): all'apertura e al ritorno sulla pagina
+// si guarda se online c'è un numero di versione più alto e si ricarica. Mai mentre si legge.
+const MY_VER = parseInt(($('ver').textContent.match(/\d+/) || ['0'])[0], 10);
+function checkUpdate() {
+  if (SIM || !window.fetch || !/^https?:$/.test(location.protocol) || isRunning()) return;
+  fetch(location.pathname + '?ck=' + Date.now(), { cache: 'no-store' })
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((t) => {
+      const m = /id="ver"[^>]*>v(\d+)</.exec(t);
+      const n = m ? parseInt(m[1], 10) : 0;
+      const q = new URLSearchParams(location.search);
+      if (n > MY_VER && q.get('v') !== String(n) && !isRunning()) { // il controllo su ?v evita i giri a vuoto
+        q.set('v', n);
+        location.replace(location.pathname + '?' + q.toString());
+      }
+    })
+    .catch(() => {});
+}
 
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
@@ -1180,6 +1200,8 @@ if (DIAG) {
 applyMirror();
 applyGuide();
 applyCol();
+
+checkUpdate();
 
 const saved = store.get('tp_text');
 if (saved) loadText(saved, store.get('tp_name') || '');
