@@ -8,8 +8,10 @@
      il riconoscimento vocale non funziona -->
 <link rel="manifest" href='data:application/manifest+json,{"name":"Teleprompter","display":"browser"}'>
 <style>
-  :root { --fs: 42px; --accent: #ffd54a; --ink: #f2f2f2; --bg: #050505; }
+  :root { --fs: 42px; --accent: #ffd54a; --ink: #f2f2f2; --bg: #050505;
+          --gy: 50vh; --vh: 100vh; --colw: 100%; --padx: 8vw; --fadeTop: 17vh; --fadeSolid: 0px; --fadeBottom: 17vh; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,'SF Pro Display','Segoe UI',sans-serif; }
 
   /* barra di avanzamento dello script */
@@ -24,7 +26,8 @@
              transition:transform .3s ease; }
   body.cinema #toolbar { transform:translateY(-110%); }
   button { background:rgba(255,255,255,.08); color:var(--ink); border:1px solid rgba(255,255,255,.09);
-           border-radius:10px; padding:10px 14px; font-size:16px; cursor:pointer;
+           border-radius:10px; padding:10px 14px; font-size:16px; cursor:pointer; min-height:46px; min-width:46px;
+           font-family:inherit; white-space:nowrap; touch-action:manipulation;
            transition:background .15s, border-color .15s; }
   button:hover { background:rgba(255,255,255,.16); }
   button:active { background:rgba(255,255,255,.24); }
@@ -39,31 +42,46 @@
   #msg { width:100%; font-size:13px; color:#ff9f1a; }
 
   /* pillola comandi in modalità tutto schermo */
-  #cinemaBar { position:fixed; top:10px; right:10px; z-index:50; display:none; align-items:center; gap:10px;
+  #cinemaBar { position:fixed; top:8px; right:8px; z-index:50; display:none; align-items:center; gap:10px;
                background:rgba(16,16,16,.55); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
-               padding:6px 8px 6px 14px; border-radius:999px; opacity:.35; transition:opacity .2s; }
+               padding:4px 4px 4px 14px; border-radius:999px; opacity:.35; transition:opacity .2s; }
   #cinemaBar:hover, #cinemaBar:active { opacity:1; }
   body.cinema #cinemaBar { display:flex; }
   #statusC { width:14px; height:14px; border-radius:50%; background:#666; }
-  #cinemaBar button { padding:6px 10px; border-radius:999px; }
+  #cinemaBar button { padding:6px 10px; border-radius:999px; min-height:44px; min-width:44px; }
 
-  /* il testo */
-  #script { padding:45vh 8vw 50vh; font-size:var(--fs); line-height:1.7; font-weight:500; }
+  /* il testo: una colonna centrata, larga quanto si sceglie con ↔ */
+  #script { position:relative; width:var(--colw); max-width:100%; margin:0 auto;
+            padding:max(0px, calc(var(--gy) - var(--fs) * 0.85)) var(--padx) calc(var(--vh) - var(--gy));
+            font-size:var(--fs); line-height:1.7; font-weight:500; overflow-wrap:break-word; }
   #script.mirror { transform:scaleX(-1); }
   #script p { margin:0 0 1.1em; }
   .w { color:var(--ink); opacity:1; transition:color .18s ease, opacity .3s ease, text-shadow .18s ease; }
   .w.read { opacity:.22; }
   .w.current { color:var(--accent); text-shadow:0 0 18px rgba(255,213,74,.45); }
 
-  /* guida di lettura e dissolvenze */
-  #guide { position:fixed; left:1.6vw; top:50vh; transform:translateY(-50%); color:var(--accent);
+  /* guida di lettura (si sposta con ↕) e dissolvenze */
+  #guide { position:fixed; left:max(1.6vw, calc((100vw - var(--colw)) / 2 - 30px)); top:var(--gy);
+           transform:translateY(-50%); color:var(--accent);
            opacity:.45; font-size:20px; pointer-events:none; z-index:6; }
-  #fadeTop, #fadeBottom { position:fixed; left:0; right:0; height:17vh; pointer-events:none; z-index:5; }
-  #fadeTop { top:0; background:linear-gradient(rgba(5,5,5,.97), rgba(5,5,5,0)); }
-  #fadeBottom { bottom:0; background:linear-gradient(rgba(5,5,5,0), rgba(5,5,5,.97)); }
+  body.mirrored #guide { left:auto; right:max(1.6vw, calc((100vw - var(--colw)) / 2 - 30px));
+                         transform:translateY(-50%) scaleX(-1); }
+  #fadeTop, #fadeBottom { position:fixed; left:0; right:0; pointer-events:none; z-index:5; }
+  #fadeTop { top:0; height:var(--fadeTop);
+             background:linear-gradient(rgba(5,5,5,.97) 0, rgba(5,5,5,.97) var(--fadeSolid), rgba(5,5,5,0) 100%); }
+  #fadeBottom { bottom:0; height:var(--fadeBottom); background:linear-gradient(rgba(5,5,5,0), rgba(5,5,5,.97)); }
 
-  #simPanel { position:fixed; bottom:0; left:0; right:0; background:#1a1a1a; padding:8px; display:flex; gap:8px; z-index:30; }
-  #simPanel input { flex:1; font-size:16px; padding:8px; background:#0d0d0d; color:var(--ink);
+  /* conto alla rovescia 3-2-1 */
+  #countdown { position:fixed; top:0; left:0; right:0; bottom:0; z-index:60; display:flex;
+               align-items:center; justify-content:center; background:rgba(5,5,5,.78);
+               color:var(--accent); font-weight:800; font-size:min(52vh, 52vw); line-height:1;
+               font-variant-numeric:tabular-nums; cursor:pointer; user-select:none; -webkit-user-select:none; }
+  #countdown span { animation:conta 1s ease-out both; }
+  body.mirrored #countdown { transform:scaleX(-1); }
+  @keyframes conta { from { transform:scale(1.35); opacity:.25; } 30% { opacity:1; } to { transform:scale(1); opacity:1; } }
+
+  #simPanel { position:fixed; bottom:0; left:0; right:0; background:#1a1a1a; padding:8px; display:flex; gap:8px; z-index:30; flex-wrap:wrap; }
+  #simPanel input { flex:1; min-width:140px; font-size:16px; padding:8px; background:#0d0d0d; color:var(--ink);
                     border:1px solid #3a3a3a; border-radius:8px; }
   body.cinema #simPanel { display:none; }
 
@@ -78,14 +96,16 @@
   <span id="status" title="stato"></span>
   <button id="btnOpen">📂 Apri script</button>
   <input type="file" id="fileInput" accept=".txt,.md" hidden>
-  <button id="btnMic" hidden>🎤 Avvia</button>
-  <button id="btnSlower" hidden>🐢 −</button>
-  <button id="btnFaster" hidden>🐇 +</button>
+  <button id="btnMic" title="Avvia / pausa (spazio)">▶ Avvia</button>
+  <button id="btnSlower" hidden title="Più lento">🐢 −</button>
+  <button id="btnFaster" hidden title="Più veloce">🐇 +</button>
   <button id="btnRestart" title="Ricomincia">⏮</button>
   <button id="btnPrev" title="Paragrafo precedente">↑¶</button>
   <button id="btnNext" title="Paragrafo successivo">↓¶</button>
-  <button id="btnSmaller">A−</button>
-  <button id="btnBigger">A+</button>
+  <button id="btnSmaller" title="Testo più piccolo">A−</button>
+  <button id="btnBigger" title="Testo più grande">A+</button>
+  <button id="btnGuide" title="Altezza della riga di lettura: alto, centro, basso">↕ Riga: centro</button>
+  <button id="btnCol" title="Larghezza del testo: piena, 80%, 60%, 40%">↔ Testo: pieno</button>
   <button id="btnMirror" title="Specchio">🪞</button>
   <button id="btnCinema" title="Tutto schermo (F)">⛶</button>
   <span id="fileName"></span>
@@ -98,10 +118,12 @@
 <div id="guide">▶</div>
 <div id="fadeTop"></div>
 <div id="fadeBottom"></div>
-<div id="script"><p style="opacity:.5">Apri uno script (📂), poi premi 🎤 e inizia a leggere. Spazio o tocco sul testo = pausa/riprendi. ⛶ = tutto schermo.</p></div>
+<div id="script"><p style="opacity:.5">Apri uno script (📂), poi premi Avvia: dopo il 3-2-1 inizia a leggere. Spazio o tocco sul testo = pausa/riprendi. ↕ sposta la riga di lettura, ↔ stringe il testo, ⛶ = tutto schermo.</p></div>
+<div id="countdown" hidden></div>
 <div id="simPanel" hidden>
   <button id="simRead">▶ Leggi 5 parole</button>
   <button id="simOff">💬 A braccio</button>
+  <button id="simGap">🔌 Riavvio microfono</button>
   <input id="simInput" placeholder="scrivi parole e premi Invio">
 </div>
 <script>
@@ -114,8 +136,116 @@
     return word
       .toLowerCase()
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[̀-ͯ]/g, '')
       .replace(/[^a-z0-9]/g, '');
+  }
+
+  // ------------------------------------------------------------------
+  // Numeri in lettere (italiano), a pezzi: 2017 → ["due","mila","diciassette"]
+  // ------------------------------------------------------------------
+  const UNITA = ['zero', 'uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette', 'otto', 'nove', 'dieci',
+    'undici', 'dodici', 'tredici', 'quattordici', 'quindici', 'sedici', 'diciassette', 'diciotto', 'diciannove'];
+  const DECINE = ['', '', 'venti', 'trenta', 'quaranta', 'cinquanta', 'sessanta', 'settanta', 'ottanta', 'novanta'];
+
+  function sotto100(n) {
+    if (n < 20) return UNITA[n];
+    const d = DECINE[Math.floor(n / 10)], u = n % 10;
+    if (!u) return d;
+    return (u === 1 || u === 8 ? d.slice(0, -1) : d) + UNITA[u]; // ventuno, ventotto
+  }
+  function sotto1000(n) {
+    const out = [], c = Math.floor(n / 100), r = n % 100;
+    if (c) {
+      if (c > 1) out.push(UNITA[c]);
+      out.push(r >= 80 && r < 90 ? 'cent' : 'cento'); // centottanta
+    }
+    if (r) out.push(sotto100(r));
+    return out;
+  }
+  // accetta un numero o una stringa di sole cifre; null se non è un caso semplice
+  function numeroInLettere(x) {
+    const s = String(x);
+    if (!/^\d{1,9}$/.test(s) || (s.length > 1 && s[0] === '0')) return null;
+    const n = parseInt(s, 10);
+    if (n === 0) return ['zero'];
+    const mln = Math.floor(n / 1e6), mila = Math.floor(n / 1000) % 1000, resto = n % 1000;
+    let out = [];
+    if (mln) out = out.concat(mln === 1 ? ['un', 'milione'] : sotto1000(mln).concat('milioni'));
+    if (mila) out = out.concat(mila === 1 ? ['mille'] : sotto1000(mila).concat('mila'));
+    if (resto) out = out.concat(sotto1000(resto));
+    return out;
+  }
+  // cifre dopo la virgola: "5" → cinque, "50" → cinquanta, "04" → zero quattro
+  function decimali(d) {
+    const out = [];
+    let k = 0;
+    while (k < d.length - 1 && d[k] === '0') { out.push('zero'); k++; }
+    return out.concat(numeroInLettere(d.slice(k)) || [d.slice(k)]);
+  }
+
+  // ------------------------------------------------------------------
+  // Forme alternative: come può essere DETTA (e quindi riconosciuta) una
+  // parola "difficile" del testo. Ogni forma è una stringa senza spazi più
+  // i punti dove può cadere il confine fra due parole pronunciate.
+  //   "daprivatista.it" → daprivatista|punto|it  e  daprivatista|it
+  //   "InfermieriWeb"   → infermieri|web
+  //   "2017"            → due|mila|diciassette
+  //   "1,5"             → uno|virgola|cinque  e  uno|e|mezzo
+  //   "l'avete"         → l|avete
+  // ------------------------------------------------------------------
+  const MAX_FORME = 8;
+  function altForms(raw) {
+    let core = raw.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’‘`´]/g, "'");
+    core = core.replace(/^[^A-Za-z0-9&%€]+/, '').replace(/[^A-Za-z0-9&%€]+$/, '');
+    if (!core || /^(?:[a-z]+|[A-Z][a-z]*|[A-Z]+)$/.test(core)) return null; // parola semplice
+    const items = core.match(/\d{1,3}(?:\.\d{3})+(?!\d)|\d+|[A-Za-z]+|[^A-Za-z0-9]/g);
+    const misto = /[A-Za-z]/.test(core);
+    const isNum = (x) => x !== undefined && /^\d/.test(x);
+    let forms = [[]];
+    const add = (chunks) => forms.forEach((f) => { chunks.forEach((c) => f.push(c)); });
+    const fork = (variants) => {
+      const out = [];
+      forms.forEach((f) => variants.forEach((v) => out.push(f.concat(v))));
+      forms = out.slice(0, MAX_FORME);
+    };
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], prev = items[i - 1], next = items[i + 1];
+      if (/^[A-Za-z]/.test(it)) {
+        // maiuscole interne: InfermieriWeb → infermieri | web
+        add(it.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(' '));
+      } else if (isNum(it)) {
+        const cifre = it.replace(/\./g, '');
+        const lettere = numeroInLettere(cifre);
+        if (/^0+$/.test(cifre) && cifre.length > 1) continue;      // "18:00": gli zeri non si dicono
+        if (!lettere) add([cifre]);
+        else if (misto) fork([lettere, [cifre]]); // "30ml": trenta ml oppure 30 ml
+        else add(lettere);
+      } else if ((it === ',' || it === '.') && isNum(prev) && isNum(next)) {
+        const dec = decimali(next);
+        const variants = [['virgola'].concat(dec)];
+        if (it === '.') variants.push(['punto'].concat(dec));
+        variants.push(next === '5' ? ['e', 'mezzo'] : ['e'].concat(dec));
+        fork(variants);
+        i++;
+      } else if (it === '.' && prev !== undefined && next !== undefined) {
+        fork([['punto'], []]); // sito: "punto it" oppure scritto attaccato
+      } else if (it === '&') fork([['e'], ['and']]);
+      else if (it === '%') add(['per', 'cento']);
+      else if (it === '€') add(['euro']);
+      // tutto il resto (apostrofo, trattino, barra…) è solo un confine
+    }
+    const norm = normalize(raw), seen = {}, out = [];
+    forms.forEach((chunks) => {
+      chunks = chunks.filter(Boolean);
+      if (!chunks.length) return;
+      const cuts = [0];
+      chunks.forEach((c) => cuts.push(cuts[cuts.length - 1] + c.length));
+      const s = chunks.join(''), key = s + '|' + cuts.join(',');
+      if (!seen[key]) { seen[key] = true; out.push({ s, cuts }); }
+    });
+    if (!out.length) return null;
+    if (out.length === 1 && out[0].cuts.length === 2 && out[0].s === norm) return null;
+    return out;
   }
 
   function tokenize(text) {
@@ -123,7 +253,12 @@
     text.split(/\n\s*\n/).forEach((p, pi) => {
       p.split(/\s+/).forEach((w) => {
         const norm = normalize(w);
-        if (norm) tokens.push({ text: w, norm, par: pi });
+        const alts = altForms(w);
+        if (!norm && !alts) return;
+        const tok = { text: w, norm: norm || alts[0].s, par: pi };
+        // le forme servono solo se dicono qualcosa in più della parola normalizzata
+        if (alts && !(alts.length === 1 && alts[0].cuts.length === 2 && alts[0].s === tok.norm)) tok.alts = alts;
+        tokens.push(tok);
       });
     });
     return tokens;
@@ -154,6 +289,52 @@
     return editDistance(a, b, max) <= max;
   }
 
+  // parole di collegamento dentro le forme: non bastano da sole per "entrare" in una parola composta
+  const GLUE = new Set(['punto', 'virgola', 'mila', 'cento', 'cent', 'euro', 'mezzo', 'and', 'per']);
+
+  // La parola detta `w` combacia con la forma `f` a partire dal carattere `p`?
+  // Restituisce il nuovo punto di arrivo, oppure -1.
+  // entering = true: la parola composta non è ancora agganciata (regole più severe).
+  function matchForm(w, f, p, entering) {
+    const s = f.s, cuts = f.cuts;
+    if (p >= s.length) return -1;
+    const onCut = (x) => cuts.indexOf(x) >= 0;
+    // 1) è l'inizio di quello che resta ("da" + "privatista" + "punto" + "it")
+    if (s.startsWith(w, p)) {
+      const end = p + w.length;
+      if (onCut(end) || w.length >= (entering ? 4 : 2)) return end;
+    }
+    // 2) è un pezzo intero (o più pezzi uniti), anche più avanti, anche un po' storpiato
+    const starts = [p].concat(cuts.filter((c) => c > p));
+    for (let k = 0; k < starts.length; k++) {
+      const a = starts[k];
+      if (k > 0) {
+        if (entering && (w.length < 4 || GLUE.has(w))) break;
+        if (s.startsWith(w, a) && (onCut(a + w.length) || w.length >= 4)) return a + w.length;
+      }
+      if (w.length < 5) continue;
+      for (let j = 0; j < cuts.length; j++) {
+        const b = cuts[j];
+        if (b - a < 5) continue;
+        if (fuzzyMatch(w, s.slice(a, b))) return b;
+      }
+    }
+    return -1;
+  }
+
+  // Parola arrivata dal riconoscimento → le sue possibili scritture.
+  // "3000" vale anche "tremila", "50%" anche "cinquantapercento".
+  function spoken(raw) {
+    const norm = normalize(raw);
+    const q = norm ? [norm] : [];
+    if (/[0-9&%€]/.test(raw)) {
+      (altForms(raw) || []).forEach((f) => { if (q.indexOf(f.s) < 0) q.push(f.s); });
+    }
+    if (!q.length) return null;
+    q.key = q.reduce((a, b) => (b.length > a.length ? b : a)); // la scrittura più lunga: decide peso e "parola corta"
+    return q;
+  }
+
   const WINDOW = 25, MISS_LIMIT = 4, RELOCK_SCORE = 2.0;
 
   // parole italiane troppo comuni per fare da prova forte
@@ -168,10 +349,17 @@
       this.position = -1;
       this.state = 'following';
       this.missStreak = 0;
-      this.candidate = null; // {index, score} durante il riaggancio
+      this.candidate = null; // {index, score, part} durante il riaggancio
       this.lastHint = null;  // {norm, advancedTo} ultima parola provvisoria usata
+      this.part = null;      // {index, ptrs} parola composta agganciata ma non ancora detta tutta
       this.freq = {};        // occorrenze di ogni parola normalizzata nello script
-      tokens.forEach((t) => { this.freq[t.norm] = (this.freq[t.norm] || 0) + 1; });
+      tokens.forEach((t) => {
+        const words = { [t.norm]: true };
+        (t.alts || []).forEach((f) => {
+          for (let k = 1; k < f.cuts.length; k++) words[f.s.slice(f.cuts[k - 1], f.cuts[k])] = true;
+        });
+        Object.keys(words).forEach((w) => { this.freq[w] = (this.freq[w] || 0) + 1; });
+      });
     }
     // quanto "vale" una parola come prova: lunga e rara = oro, corta e comune = quasi niente
     _weight(norm) {
@@ -181,86 +369,146 @@
       const freqF = c <= 1 ? 1 : c === 2 ? 0.8 : c <= 4 ? 0.55 : 0.35;
       return lenF * freqF * (STOPWORDS.has(norm) ? 0.5 : 1);
     }
-    _findRange(norm, from, to) {
+    _res(matched) {
+      return { position: this.position, state: this.state, matched: !!matched, missStreak: this.missStreak };
+    }
+    // la parola detta (in una delle sue scritture) combacia col token i?
+    _hit(q, i) {
+      const t = this.tokens[i];
+      for (let k = 0; k < q.length; k++) {
+        if (fuzzyMatch(q[k], t.norm)) return true;
+        if (t.alts) for (let j = 0; j < t.alts.length; j++) if (matchForm(q[k], t.alts[j], 0, true) >= 0) return true;
+      }
+      return false;
+    }
+    // appena agganciato il token i: se è una parola composta detta solo in parte,
+    // ricorda a che punto siamo per assorbire i pezzi che seguono
+    _enter(q, i) {
+      const alts = this.tokens[i].alts;
+      if (!alts) return null;
+      const ptrs = alts.map((f) => {
+        let best = -1;
+        q.forEach((w) => { best = Math.max(best, matchForm(w, f, 0, true)); });
+        return best;
+      });
+      if (ptrs.every((p) => p < 0)) return null;                       // detta tutta in una parola
+      if (ptrs.some((p, k) => p >= alts[k].s.length)) return null;     // forma completata
+      return { index: i, ptrs };
+    }
+    // la parola è il pezzo successivo della parola composta in corso?
+    _absorb(part, q, dry) {
+      const alts = this.tokens[part.index].alts;
+      const next = part.ptrs.map((p, k) => {
+        if (p < 0) return -1;
+        let best = -1;
+        q.forEach((w) => { best = Math.max(best, matchForm(w, alts[k], p, false)); });
+        return best;
+      });
+      if (next.every((p) => p < 0)) return false;
+      if (!dry) part.ptrs = next.some((p, k) => p >= alts[k].s.length) ? next.map(() => -1) : next;
+      return true;
+    }
+    _moveTo(i, q) {
+      this.position = i;
+      this.part = this._enter(q, i);
+    }
+    _findRange(q, from, to) {
       const end = Math.min(to, this.tokens.length);
       for (let i = Math.max(0, from); i < end; i++)
-        if (fuzzyMatch(norm, this.tokens[i].norm)) return i;
+        if (this._hit(q, i)) return i;
       return -1;
     }
-    _findInWindow(norm, from) { return this._findRange(norm, from, from + WINDOW); }
+    _findInWindow(q, from) { return this._findRange(q, from, from + WINDOW); }
     // inizio di una possibile striscia: prima vicino, poi avanti lontano, poi indietro
-    _startCandidate(norm) {
-      const near = this._findInWindow(norm, this.position + 1);
+    _startCandidate(q) {
+      const near = this._findInWindow(q, this.position + 1);
       if (near >= 0) return near;
-      const ahead = this._findRange(norm, this.position + 1 + WINDOW, this.tokens.length);
+      const ahead = this._findRange(q, this.position + 1 + WINDOW, this.tokens.length);
       if (ahead >= 0) return ahead;
-      return this._findRange(norm, 0, this.position + 1);
+      return this._findRange(q, 0, this.position + 1);
     }
-    _updateCandidate(norm) {
-      const w = this._weight(norm);
+    _updateCandidate(q) {
+      const w = this._weight(q.key);
       if (this.candidate) {
-        const next = this._findRange(norm, this.candidate.index + 1, this.candidate.index + 4);
-        if (next >= 0) { this.candidate = { index: next, score: this.candidate.score + w }; return; }
+        const c = this.candidate;
+        if (c.part && this._absorb(c.part, q)) { c.score += w; return; } // stessa parola composta: la striscia continua
+        const next = this._findRange(q, c.index + 1, c.index + 4);
+        if (next >= 0) { this.candidate = { index: next, score: c.score + w, part: this._enter(q, next) }; return; }
       }
-      const start = this._startCandidate(norm);
-      this.candidate = start >= 0 ? { index: start, score: w } : null;
+      const start = this._startCandidate(q);
+      this.candidate = start >= 0 ? { index: start, score: w, part: this._enter(q, start) } : null;
     }
     _relock() {
       this.position = this.candidate.index;
+      this.part = this.candidate.part;
       this.state = 'following';
       this.missStreak = 0;
       this.candidate = null;
     }
+    _inPart() { return this.part && this.part.index === this.position; }
     // parola provvisoria del riconoscimento: può solo far fare il passo sicuro
     // (1-3 parole adiacenti), mai miss, mai salti, mai cambio di stato
     feedHint(raw) {
-      const norm = normalize(raw);
-      if (!norm || this.state !== 'following') return { position: this.position, state: this.state };
-      if (this.lastHint && this.lastHint.norm === norm && this.lastHint.advancedTo === this.position) {
-        return { position: this.position, state: this.state }; // già applicata
+      const q = spoken(raw);
+      if (!q || this.state !== 'following') return this._res(false);
+      if (this.lastHint && this.lastHint.norm === q[0] && this.lastHint.advancedTo === this.position) {
+        return this._res(false); // già applicata
       }
-      const hit = this._findRange(norm, this.position + 1, this.position + 4);
-      if (hit >= 0) this.position = hit;
-      this.lastHint = { norm, advancedTo: hit >= 0 ? hit : null };
-      return { position: this.position, state: this.state };
+      // pezzo di una parola composta in corso: si aspetta la conferma, ma è un buon segno
+      if (this._inPart() && this._absorb(this.part, q, true)) {
+        this.lastHint = { norm: q[0], advancedTo: null };
+        return this._res(true);
+      }
+      const hit = this._findRange(q, this.position + 1, this.position + 4);
+      if (hit >= 0) this._moveTo(hit, q);
+      this.lastHint = { norm: q[0], advancedTo: hit >= 0 ? hit : null };
+      return this._res(hit >= 0);
     }
     feedWord(raw) {
-      const norm = normalize(raw);
-      if (!norm) return { position: this.position, state: this.state };
+      const q = spoken(raw);
+      if (!q) return this._res(false);
       // conferma stabile di una provvisoria già applicata: niente doppio passo
       if (this.lastHint) {
         const h = this.lastHint;
         this.lastHint = null;
-        if (h.norm === norm && h.advancedTo !== null && this.position === h.advancedTo) {
-          return { position: this.position, state: this.state };
+        if (h.norm === q[0] && h.advancedTo !== null && this.position === h.advancedTo) {
+          return this._res(true);
         }
+      }
+      // pezzi successivi di una parola composta ("da privatista" → "punto" → "it"):
+      // la posizione non cambia e non è un errore
+      if (this.state === 'following' && this._inPart() && this._absorb(this.part, q)) {
+        this.missStreak = 0;
+        return this._res(true);
       }
       // parole corte ("e", "del", "una"): troppo comuni per fare da prova.
       // Possono solo far avanzare di poco se combaciano subito; mai miss, mai salti.
-      if (norm.length <= 3) {
+      if (q.key.length <= 3) {
+        let hit = -1;
         if (this.state === 'following') {
-          const hit = this._findRange(norm, this.position + 1, this.position + 4);
-          if (hit >= 0) this.position = hit;
+          hit = this._findRange(q, this.position + 1, this.position + 4);
+          if (hit >= 0) this._moveTo(hit, q);
         }
-        return { position: this.position, state: this.state };
+        return this._res(hit >= 0);
       }
+      let matched = false;
       if (this.state === 'following') {
-        const hit = this._findInWindow(norm, this.position + 1);
-        if (hit >= 0 && (hit - this.position <= 8 || this._weight(norm) >= 0.5)) {
-          this.position = hit; this.missStreak = 0; this.candidate = null;
+        const hit = this._findInWindow(q, this.position + 1);
+        if (hit >= 0 && (hit - this.position <= 8 || this._weight(q.key) >= 0.5)) {
+          this._moveTo(hit, q); this.missStreak = 0; this.candidate = null; matched = true;
         } else if (hit >= 0) {
           // parola comune che riecheggia lontano nella finestra: eco, non prova
         } else {
           this.missStreak++;
-          this._updateCandidate(norm);
-          if (this.candidate && this.candidate.score >= RELOCK_SCORE) this._relock();
+          this._updateCandidate(q);
+          if (this.candidate && this.candidate.score >= RELOCK_SCORE) { this._relock(); matched = true; }
           else if (this.missStreak >= MISS_LIMIT) this.state = 'waiting';
         }
       } else {
-        this._updateCandidate(norm);
-        if (this.candidate && this.candidate.score >= RELOCK_SCORE) this._relock();
+        this._updateCandidate(q);
+        if (this.candidate && this.candidate.score >= RELOCK_SCORE) { this._relock(); matched = true; }
       }
-      return { position: this.position, state: this.state };
+      return this._res(matched);
     }
     jumpTo(index) {
       this.position = Math.max(-1, Math.min(index, this.tokens.length - 1));
@@ -268,31 +516,222 @@
       this.missStreak = 0;
       this.candidate = null;
       this.lastHint = null;
+      this.part = null;
     }
   }
 
-  return { normalize, tokenize, editDistance, fuzzyMatch, Tracker, WINDOW, MISS_LIMIT, RELOCK_SCORE };
+  // ------------------------------------------------------------------
+  // Scorrimento a ritmo
+  // ------------------------------------------------------------------
+  // "Distanza" di lettura: ogni parola costa in base a quanto è lunga da dire
+  // e alla pausa che la segue (virgola, punto, fine paragrafo). La media è 1,
+  // quindi le distanze si leggono come "parole". cum[i] = distanza all'inizio
+  // della parola i; cum[n] = fine del testo.
+  function buildCosts(tokens) {
+    const n = tokens.length, raw = [];
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const t = tokens[i];
+      const len = t.alts ? t.alts[0].s.length : t.norm.length;
+      let c = Math.min(18, Math.max(2, len)) + 1;
+      if (/[.!?…]["»”’')\]]*$/.test(t.text)) c += 6;
+      else if (/[,;:]["»”’')\]]*$/.test(t.text)) c += 3;
+      if (i === n - 1 || tokens[i + 1].par !== t.par) c += 4;
+      raw.push(c);
+      sum += c;
+    }
+    const mean = n ? sum / n : 1, cum = [0];
+    for (let i = 0; i < n; i++) cum.push(cum[i] + raw[i] / mean);
+    return cum;
+  }
+
+  const PACE = {
+    WPS0: 2.2,        // parole al secondo di partenza
+    WPS_MIN: 1.2, WPS_MAX: 4.0,
+    HOLD_MS: 2500,    // senza parole che combaciano per questo tempo → fermo
+    GAP_MS: 1500,     // durante un riavvio del microfono si prosegue al massimo così
+    MISS_STOP: 2,     // parole piene sbagliate di fila → fermo subito (sta andando a braccio)
+    LAT: 0.4,         // ritardo del riconoscimento in secondi: la voce è già un po' più avanti
+    GAIN: 3,          // quanto in fretta si recupera se la voce è più avanti (1/s)
+    SLACK: 2,         // se la stima è più avanti della voce rallenta, e a 2 parole di vantaggio si ferma
+    PAR_LEAD: 2,      // senza conferma della voce non si entra nel capoverso dopo per più di 2 parole
+    VMAX: 40,         // tetto di velocità in parole/s (dopo un salto)
+    SNAP_FWD: 20,     // salto in avanti più lungo di così: ci si va di colpo
+    SNAP_BACK: 8,     // riaggancio indietro di più di così: si torna (rifare una frase)
+    RUN_GAP_MS: 2000, // pausa che spezza la misura del ritmo
+    RUN_MS: 8000      // finestra della misura del ritmo
+  };
+  const clampWps = (x) => Math.min(PACE.WPS_MAX, Math.max(PACE.WPS_MIN, x));
+
+  // Tiene una posizione stimata che avanza da sola al ritmo di lettura e che
+  // la voce corregge. Il tempo arriva sempre da fuori (millisecondi): testabile.
+  class Pacer {
+    constructor(tokens, opts) {
+      this.cum = buildCosts(tokens);
+      this.n = tokens.length;
+      // per ogni parola, dove comincia il capoverso successivo
+      this.nextPar = new Array(this.n);
+      for (let i = this.n - 1, next = this.n; i >= 0; i--) {
+        if (i < this.n - 1 && tokens[i + 1].par !== tokens[i].par) next = i + 1;
+        this.nextPar[i] = next;
+      }
+      this.wps = clampWps((opts && opts.wps) || PACE.WPS0);
+      this.jump(-1);
+    }
+    // riposizionamento secco (ricomincia, salto di paragrafo): fermo finché non si sente la voce
+    jump(position) {
+      this.d = this.cum[Math.max(0, Math.min(this.n, position + 1))];
+      this.target = this.d;
+      this.cap = Infinity;
+      this.anchorD = this.d;
+      this.anchorT = null;
+      this.lastPos = position;
+      this.latched = true;
+      this.pacing = false;
+      this.state = 'following';
+      this.missStreak = 0;
+      this.samples = [];
+      this.downAt = null;
+      this.downAcc = 0;
+      this.lastTick = null;
+    }
+    // pausa del microfono: ci si ferma dove si è
+    stop() {
+      this.latched = true;
+      this.pacing = false;
+      this.target = this.d;
+      this.samples = [];
+      this.downAt = null;
+      this.lastTick = null;
+    }
+    micDown(t) { if (this.downAt === null) this.downAt = t; }
+    micUp(t) {
+      if (this.downAt !== null) { this.downAcc += Math.max(0, t - this.downAt); this.downAt = null; }
+    }
+    // risultato del Tracker dopo ogni parola: {position, state, matched, missStreak}
+    voice(r, t) {
+      this.state = r.state;
+      this.missStreak = r.missStreak || 0;
+      if (!r.matched) return;
+      const D = this.cum[Math.max(0, Math.min(this.n, r.position + 1))];
+      const step = r.position - this.lastPos;
+      // misura del ritmo: solo su tratti letti di fila
+      const last = this.samples[this.samples.length - 1];
+      if (step > 0 && step <= 8 && last && t - last.t <= PACE.RUN_GAP_MS) {
+        this.samples.push({ t, D });
+        while (this.samples.length > 2 && t - this.samples[0].t > PACE.RUN_MS) this.samples.shift();
+        const span = (t - this.samples[0].t) / 1000, words = D - this.samples[0].D;
+        if (span >= 3 && words >= 5) {
+          const a = 1 - Math.exp(-(D - last.D) / 10);
+          this.wps = clampWps(this.wps + a * (clampWps(words / span) - this.wps));
+        }
+      } else if (step !== 0 || !last) {
+        this.samples = [{ t, D }];
+      }
+      this.anchorD = D;
+      this.anchorT = t;
+      this.downAcc = 0;
+      this.downAt = null;
+      this.latched = false;
+      // a fine capoverso di solito c'è una pausa: a ritmo si mostra l'attacco del capoverso dopo, non di più
+      this.cap = this.n ? this.cum[this.nextPar[Math.max(0, Math.min(this.n - 1, r.position))]] + PACE.PAR_LEAD : 0;
+      this.target = D + this.wps * PACE.LAT;
+      if (step < 0 && this.d - this.target > PACE.SNAP_BACK) this.d = D;   // è tornato indietro davvero
+      else if (this.target - this.d > PACE.SNAP_FWD) this.d = D;           // salto lungo in avanti
+      this.lastPos = r.position;
+    }
+    _canPace(t) {
+      if (this.latched || this.anchorT === null) return false;
+      if (this.state !== 'following' || this.missStreak >= PACE.MISS_STOP) return false;
+      if (this.downAt !== null && t - this.downAt > PACE.GAP_MS) return false;
+      const down = this.downAcc + (this.downAt !== null ? t - this.downAt : 0);
+      return t - this.anchorT - down <= PACE.HOLD_MS;
+    }
+    // un fotogramma: fa avanzare la stima e restituisce la posizione (indice di parola con decimali)
+    tick(t) {
+      const dt = this.lastTick === null ? 0 : Math.min(0.1, Math.max(0, (t - this.lastTick) / 1000));
+      this.lastTick = t;
+      const pacing = this._canPace(t);
+      if (pacing) this.target = this.anchorD + this.wps * (PACE.LAT + (t - this.anchorT) / 1000);
+      else this.latched = true; // riparte solo quando la voce si riaggancia
+      const end = this.cum[this.n];
+      const capped = this.target >= this.cap; // fermo all'attacco del capoverso dopo, in attesa della voce
+      if (capped) this.target = this.cap;
+      const target = Math.min(this.target, end);
+      // voce più avanti: si accelera per raggiungerla. Stima più avanti: mai indietro,
+      // si rallenta in proporzione fino a fermarsi ad aspettare
+      const err = target - this.d, ff = pacing && !capped ? this.wps : 0;
+      const v = err >= 0 ? Math.min(PACE.VMAX, ff + PACE.GAIN * err) : ff * Math.max(0, 1 + err / PACE.SLACK);
+      this.d = Math.min(end, this.d + v * dt);
+      this.pacing = pacing && !capped && this.d < end;
+      return this.pos;
+    }
+    // c'è ancora movimento da disegnare?
+    get busy() { return this.pacing || Math.min(this.target, this.cum[this.n]) - this.d > 0.01; }
+    // posizione stimata: 12.4 = al 40% della parola 12
+    get pos() { return posAt(this.cum, this.d); }
+  }
+
+  function posAt(cum, d) {
+    const n = cum.length - 1;
+    if (n <= 0 || d <= 0) return 0;
+    if (d >= cum[n]) return n;
+    let lo = 0, hi = n;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= d) lo = m; else hi = m; }
+    return lo + (d - cum[lo]) / (cum[lo + 1] - cum[lo]);
+  }
+
+  // Altezza (in pixel del documento) da tenere sulla riga di lettura quando la
+  // stima è alla distanza d. lines = [{a: prima parola della riga, y: centro della riga}].
+  // Scorre in modo continuo: a metà riga il centro della riga è sulla guida.
+  function yAt(lines, cum, d) {
+    const L = lines.length;
+    if (!L) return 0;
+    let k = 0;
+    while (k + 1 < L && cum[lines[k + 1].a] <= d) k++;
+    const start = cum[lines[k].a], end = k + 1 < L ? cum[lines[k + 1].a] : cum[cum.length - 1];
+    const p = end > start ? Math.min(1, Math.max(0, (d - start) / (end - start))) : 0;
+    const y = lines[k].y;
+    const top = k > 0 ? (lines[k - 1].y + y) / 2 : y - (L > 1 ? (lines[1].y - y) / 2 : 0);
+    const bottom = k + 1 < L ? (y + lines[k + 1].y) / 2 : y + (k > 0 ? (y - lines[k - 1].y) / 2 : 0);
+    return top + (bottom - top) * p;
+  }
+
+  return {
+    normalize, tokenize, editDistance, fuzzyMatch, Tracker, WINDOW, MISS_LIMIT, RELOCK_SCORE,
+    numeroInLettere, altForms, matchForm, spoken, buildCosts, Pacer, PACE, posAt, yAt
+  };
 });
 </script>
 <script>
 const $ = (id) => document.getElementById(id);
-const { tokenize, Tracker } = TeleEngine;
-let tokens = [], tracker = null, spans = [], mic = null;
+const { tokenize, Tracker, Pacer, yAt } = TeleEngine;
+const SIM = /[?&]sim/.test(location.search);
+const now = () => performance.now();
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+let tokens = [], tracker = null, pacer = null, spans = [], mic = null;
 
 function loadText(text, name) {
   tokens = tokenize(text);
   tracker = new Tracker(tokens);
+  pacer = new Pacer(tokens, { wps: parseFloat(store.get('tp_wps')) });
   renderScript();
-  try { localStorage.setItem('tp_text', text); localStorage.setItem('tp_name', name || ''); } catch (e) {}
+  store.set('tp_text', text);
+  store.set('tp_name', name || '');
   $('fileName').textContent = name || '';
   window.scrollTo(0, 0);
-  updateView();
+  layout();
+  refreshStatus();
 }
 
 function renderScript() {
   const el = $('script');
   el.innerHTML = '';
   spans = [];
+  shownCur = -1;
   let curPar = -1, p = null;
   tokens.forEach((t) => {
     if (t.par !== curPar) { curPar = t.par; p = document.createElement('p'); el.appendChild(p); }
@@ -305,47 +744,125 @@ function renderScript() {
   });
 }
 
-// scroll morbido: il bersaglio si aggiorna a ogni parola, l'animazione insegue senza ripartire
-let scrollTargetY = null, scrollAnimating = false;
-function scrollStep() {
-  if (scrollTargetY === null) { scrollAnimating = false; return; }
-  const d = scrollTargetY - window.scrollY;
-  if (Math.abs(d) < 0.5) { scrollTargetY = null; scrollAnimating = false; return; }
-  window.scrollBy(0, d * 0.18);
-  requestAnimationFrame(scrollStep);
+// --- impaginazione: riga di lettura (↕), larghezza del testo (↔), dissolvenze ---
+const GUIDE = { alto: 0.18, centro: 0.5, basso: 0.75 };
+const GUIDE_NAMES = Object.keys(GUIDE);
+const COLS = ['100', '80', '60', '40'];
+let fs = parseInt(store.get('tp_fs')) || 42;
+let riga = GUIDE[store.get('tp_guide')] ? store.get('tp_guide') : 'centro';
+let largo = COLS.indexOf(store.get('tp_col')) >= 0 ? store.get('tp_col') : '100';
+let gy = 0;       // altezza in pixel della riga di lettura sullo schermo
+let lines = [];   // righe del testo: {a: prima parola, y: centro nel documento}
+
+function isCinema() { return document.body.classList.contains('cinema'); }
+
+function layout() {
+  const css = document.documentElement.style;
+  const H = window.innerHeight, lh = fs * 1.7;
+  // con la barra dei comandi a vista la riga non può finirci sotto
+  // (offsetHeight e non la posizione a schermo: la barra entra ed esce con un'animazione)
+  const bar = isCinema() ? 0 : ($('toolbar').offsetHeight || 0);
+  let g = Math.max(H * GUIDE[riga], bar + lh * 0.75, lh * 1.5);
+  g = Math.max(lh * 0.6, Math.min(g, H - lh * 0.75));
+  gy = Math.round(g);
+  css.setProperty('--fs', fs + 'px');
+  css.setProperty('--gy', gy + 'px');
+  css.setProperty('--vh', H + 'px');
+  css.setProperty('--colw', largo + '%');
+  css.setProperty('--padx', largo === '100' ? '8vw' : '0px');
+  // le dissolvenze si fermano prima della riga di lettura; con la riga in alto
+  // sopra restano visibili solo 2-3 righe, il resto è coperto
+  const fadeTop = Math.max(0, riga === 'alto' ? gy - lh * 0.6 : Math.min(H * 0.17, gy - lh * 0.6));
+  css.setProperty('--fadeTop', Math.round(fadeTop) + 'px');
+  css.setProperty('--fadeSolid', Math.round(Math.max(0, fadeTop - lh * 2.4)) + 'px');
+  css.setProperty('--fadeBottom', Math.round(Math.max(0, Math.min(H * 0.17, H - gy - lh * 0.6))) + 'px');
+  measure();
+  kick();
 }
-function scrollToCurrent(idx) {
-  const s = spans[idx];
-  if (!s) return;
-  scrollTargetY = window.scrollY + s.getBoundingClientRect().top - window.innerHeight * 0.5;
-  if (!scrollAnimating) { scrollAnimating = true; requestAnimationFrame(scrollStep); }
+
+// dove va a capo il testo: serve per scorrere in modo continuo
+function measure() {
+  lines = [];
+  const base = $('script').offsetTop || 0;
+  let lastTop = null;
+  for (let i = 0; i < spans.length; i++) {
+    const top = spans[i].offsetTop || 0;
+    if (lastTop === null || Math.abs(top - lastTop) > 2) {
+      lines.push({ a: i, y: base + top + (spans[i].offsetHeight || 0) / 2 });
+      lastTop = top;
+    }
+  }
 }
-function updateView() {
-  if (!tracker) return;
-  const pos = tracker.position;
-  // anticipo da karaoke: la parola "corrente" è quella DOPO l'ultima riconosciuta,
-  // cioè quella che si sta pronunciando adesso
-  const cur = pos >= 0 ? Math.min(pos + 1, spans.length - 1) : -1;
-  spans.forEach((s, i) => {
-    s.classList.toggle('read', i <= pos && i !== cur);
-    s.classList.toggle('current', i === cur);
-  });
-  const stato = (mic && mic.active) ? tracker.state : '';
+
+// --- un fotogramma: la stima avanza a ritmo, lo schermo la segue morbido ---
+let raf = 0, lastFrame = 0, sy = null, shownCur = -1, follow = true;
+function kick() {
+  if (!raf) { sy = null; lastFrame = 0; raf = requestAnimationFrame(frame); }
+}
+function frame() {
+  raf = 0;
+  if (!pacer) return;
+  const t = now();
+  const dt = lastFrame ? Math.min(100, Math.max(0, t - lastFrame)) : 16;
+  lastFrame = t;
+  paint(pacer.tick(t));
+  let scrolling = false;
+  if (follow && !manual.on) {
+    const targetY = Math.max(0, yAt(lines, pacer.cum, pacer.d) - gy);
+    if (sy === null) sy = window.scrollY;
+    const gap = targetY - sy;
+    scrolling = Math.abs(gap) > 0.4;
+    if (scrolling) { sy += gap * (1 - Math.exp(-dt / 110)); window.scrollTo(0, sy); }
+  }
+  if (pacer.busy || scrolling) raf = requestAnimationFrame(frame);
+  else pacer.lastTick = null;
+}
+// colori delle parole: lette, quella che si sta dicendo, da leggere
+function paint(pos) {
+  const cur = spans.length ? Math.min(spans.length - 1, Math.floor(pos)) : -1;
+  if (cur !== shownCur) {
+    const lo = Math.max(0, Math.min(cur, shownCur)), hi = Math.min(spans.length - 1, Math.max(cur, shownCur));
+    for (let i = lo; i <= hi; i++) {
+      spans[i].classList.toggle('read', i < cur);
+      spans[i].classList.toggle('current', i === cur);
+    }
+    shownCur = cur;
+    $('progress').style.width = spans.length ? Math.min(100, (cur + 1) / spans.length * 100) + '%' : '0';
+  }
+}
+function voiceOn() { return SIM || !!(mic && mic.active && !counting); }
+function refreshStatus() {
+  const stato = tracker && voiceOn() ? tracker.state : '';
   $('status').className = stato;
   $('statusC').className = stato;
-  $('progress').style.width = spans.length ? (Math.max(0, pos + 1) / spans.length * 100) + '%' : '0';
-  if (cur >= 0) scrollToCurrent(cur);
-  else scrollTargetY = null;
 }
+// se si scorre a mano a microfono fermo, il testo non viene riportato indietro
+['wheel', 'touchmove'].forEach((ev) => document.addEventListener(ev, () => { if (!voiceOn()) follow = false; }, { passive: true }));
 
-function feed(word) { if (tracker) { tracker.feedWord(word); updateView(); } }
-function feedHint(word) { if (tracker) { tracker.feedHint(word); updateView(); } }
+let savedWps = 0;
+function onVoice(r) {
+  pacer.voice(r, now());
+  if (Math.abs(pacer.wps - savedWps) > 0.1) { savedWps = pacer.wps; store.set('tp_wps', pacer.wps.toFixed(2)); }
+  follow = true;
+  refreshStatus();
+  kick();
+}
+function feed(word) { if (tracker && !counting) onVoice(tracker.feedWord(word)); }
+function feedHint(word) { if (tracker && !counting) onVoice(tracker.feedHint(word)); }
 
+function jumpTo(index) {
+  if (!tracker) return;
+  tracker.jumpTo(index);
+  pacer.jump(tracker.position);
+  follow = true;
+  refreshStatus();
+  kick();
+}
 function jumpPar(dir) {
   if (!tracker || !tokens.length) return;
   const curPar = tokens[Math.max(0, tracker.position)].par;
   const idx = tokens.findIndex(t => t.par === curPar + dir);
-  if (idx >= 0) { tracker.jumpTo(idx); updateView(); }
+  if (idx >= 0) jumpTo(idx);
 }
 
 // --- caricamento file + drag&drop ---
@@ -363,24 +880,38 @@ document.addEventListener('drop', e => {
 });
 
 // --- controlli ---
-$('btnRestart').onclick = () => { if (tracker) { tracker.jumpTo(-1); window.scrollTo({top:0, behavior:'smooth'}); updateView(); } };
+$('btnRestart').onclick = () => jumpTo(-1);
 $('btnPrev').onclick = () => jumpPar(-1);
 $('btnNext').onclick = () => jumpPar(1);
 
-let fs = parseInt(localStorage.getItem('tp_fs')) || 42;
-function applyFs() { document.documentElement.style.setProperty('--fs', fs + 'px'); try { localStorage.setItem('tp_fs', fs); } catch (e) {} }
+function applyFs() { store.set('tp_fs', fs); layout(); }
 $('btnSmaller').onclick = () => { fs = Math.max(20, fs - 4); applyFs(); };
 $('btnBigger').onclick = () => { fs = Math.min(90, fs + 4); applyFs(); };
-applyFs();
 
-let mirror = localStorage.getItem('tp_mirror') === '1';
+function applyGuide() {
+  $('btnGuide').textContent = '↕ Riga: ' + riga;
+  $('btnGuide').classList.toggle('on', riga !== 'centro');
+  store.set('tp_guide', riga);
+  layout();
+}
+$('btnGuide').onclick = () => { riga = GUIDE_NAMES[(GUIDE_NAMES.indexOf(riga) + 1) % GUIDE_NAMES.length]; applyGuide(); };
+
+function applyCol() {
+  $('btnCol').textContent = '↔ Testo: ' + (largo === '100' ? 'pieno' : largo + '%');
+  $('btnCol').classList.toggle('on', largo !== '100');
+  store.set('tp_col', largo);
+  layout();
+}
+$('btnCol').onclick = () => { largo = COLS[(COLS.indexOf(largo) + 1) % COLS.length]; applyCol(); };
+
+let mirror = store.get('tp_mirror') === '1';
 function applyMirror() {
   $('script').classList.toggle('mirror', mirror);
+  document.body.classList.toggle('mirrored', mirror);
   $('btnMirror').classList.toggle('on', mirror);
-  try { localStorage.setItem('tp_mirror', mirror ? '1' : '0'); } catch (e) {}
+  store.set('tp_mirror', mirror ? '1' : '0');
 }
 $('btnMirror').onclick = () => { mirror = !mirror; applyMirror(); };
-applyMirror();
 
 // --- modalità tutto schermo (cinema) ---
 function setCinema(on) {
@@ -391,27 +922,82 @@ function setCinema(on) {
   } else if (!on && document.fullscreenElement && document.exitFullscreen) {
     document.exitFullscreen().catch(() => {});
   }
+  layout();
 }
-function isCinema() { return document.body.classList.contains('cinema'); }
 $('btnCinema').onclick = () => setCinema(!isCinema());
 $('btnCinemaExit').onclick = () => setCinema(false);
+window.addEventListener('resize', layout);
 
+// --- conto alla rovescia 3-2-1 ---
+let counting = false, countTimer = null;
+function showCount(n) {
+  const el = $('countdown');
+  el.innerHTML = '';
+  const s = document.createElement('span'); // elemento nuovo a ogni numero: l'animazione riparte
+  s.textContent = n;
+  el.appendChild(s);
+}
+function startCountdown(done) {
+  let n = 3;
+  counting = true;
+  $('countdown').hidden = false;
+  showCount(n);
+  const step = () => {
+    n--;
+    if (n > 0) { showCount(n); countTimer = setTimeout(step, 1000); }
+    else { stopCountdown(); done(); }
+  };
+  countTimer = setTimeout(step, 1000);
+}
+function stopCountdown() {
+  clearTimeout(countTimer);
+  countTimer = null;
+  counting = false;
+  $('countdown').hidden = true;
+}
+$('countdown').addEventListener('click', () => togglePlay());
+
+// --- avvia / pausa ---
+function setPlayBtn(on) {
+  $('btnMic').textContent = on ? '⏸ Pausa' : (mic ? '🎤 Avvia' : '▶ Avvia');
+  $('btnMic').classList.toggle('on', on);
+}
 function togglePlay() {
-  if (mic) {
-    if (mic.active) { mic.stop(); $('btnMic').textContent = '🎤 Avvia'; $('btnMic').classList.remove('on'); }
-    else { mic.start(); $('btnMic').textContent = '⏸ Pausa'; $('btnMic').classList.add('on'); }
-    updateView();
+  if (counting) {
+    // secondo tocco durante il 3-2-1: annulla
+    stopCountdown();
+    if (mic && mic.active) mic.stop();
+    setPlayBtn(false);
+  } else if (mic) {
+    if (mic.active) {
+      mic.stop();
+      if (pacer) pacer.stop();
+      setPlayBtn(false);
+    } else {
+      // il microfono parte subito (serve il tocco dell'utente); le parole contano dopo il 3-2-1
+      mic.start();
+      setPlayBtn(true);
+      startCountdown(() => { follow = true; refreshStatus(); kick(); });
+    }
+  } else if (manual.on) {
+    manual.on = false;
+    setPlayBtn(false);
   } else {
-    manual.on = !manual.on;
-    manual.last = 0;
-    if (manual.on) requestAnimationFrame(manualLoop);
+    setPlayBtn(true);
+    startCountdown(() => {
+      manual.on = true;
+      manual.last = 0;
+      requestAnimationFrame(manualLoop);
+      syncWakeLock();
+    });
   }
+  refreshStatus();
   syncWakeLock();
 }
 
 // schermo sempre acceso mentre si legge (wake lock), rilasciato in pausa
 let wakeLock = null;
-function isRunning() { return (mic && mic.active) || manual.on; }
+function isRunning() { return counting || (mic && mic.active) || manual.on; }
 async function syncWakeLock() {
   if (isRunning() && !wakeLock && navigator.wakeLock) {
     try {
@@ -439,39 +1025,52 @@ $('script').addEventListener('click', togglePlay);
 $('btnMic').onclick = togglePlay;
 
 // --- fallback manuale (browser senza riconoscimento vocale) ---
-let manual = { on:false, speed:60, last:0 };
+let manual = { on:false, speed:60, last:0, y:0 };
 function manualLoop(ts) {
   if (!manual.on) return;
-  if (manual.last) window.scrollBy(0, manual.speed * (ts - manual.last) / 1000);
+  // la posizione si tiene con i decimali: il browser scorre solo a pixel interi
+  // e alle velocità basse (🐢) i pezzetti andrebbero persi
+  if (!manual.last || Math.abs(window.scrollY - manual.y) > 2) manual.y = window.scrollY; // partenza, o spostato a mano
+  if (manual.last) {
+    manual.y += manual.speed * Math.min(100, ts - manual.last) / 1000;
+    window.scrollTo(0, manual.y);
+  }
   manual.last = ts;
   requestAnimationFrame(manualLoop);
 }
 $('btnSlower').onclick = () => { manual.speed = Math.max(10, manual.speed - 10); };
 $('btnFaster').onclick = () => { manual.speed = Math.min(300, manual.speed + 10); };
 
-function showMsg(t) { const m = $('msg'); m.textContent = t; m.hidden = !t; }
+function showMsg(t) { const m = $('msg'); m.textContent = t; m.hidden = !t; layout(); }
 
 // quando il microfono è bloccato per sempre (permessi/iframe), si passa al manuale
 function enableManualFallback() {
   mic = null;
-  $('btnMic').hidden = true;
+  if (counting) stopCountdown();
+  if (pacer) pacer.stop();
   $('btnSlower').hidden = false;
   $('btnFaster').hidden = false;
+  setPlayBtn(false);
 }
 
-// --- avvio ---
-const saved = localStorage.getItem('tp_text');
-if (saved) loadText(saved, localStorage.getItem('tp_name') || '');
-
-function createRecognizer(onWord, onHint, onChange) {
+function createRecognizer(onWord, onHint, onChange, onGap) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return null;
   const rec = new SR();
   rec.lang = 'it-IT';
   rec.continuous = true;
   rec.interimResults = true;
-  let wanted = false;
+  let wanted = false, listening = false, retry = null;
   let consumed = {}; // per result index: parole già inviate al motore
+  // Safari dopo una pausa chiude il riconoscimento e a volte non riparte al primo colpo:
+  // si riprova finché non arriva "onstart"
+  function tryStart() {
+    clearTimeout(retry);
+    if (!wanted || listening) return;
+    try { rec.start(); } catch (e) {}
+    retry = setTimeout(tryStart, 800);
+  }
+  rec.onstart = () => { listening = true; clearTimeout(retry); onGap(false); };
   rec.onresult = (e) => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const res = e.results[i];
@@ -486,7 +1085,11 @@ function createRecognizer(onWord, onHint, onChange) {
       }
     }
   };
-  rec.onend = () => { consumed = {}; if (wanted) { try { rec.start(); } catch (e) {} } else onChange(); };
+  rec.onend = () => {
+    listening = false;
+    consumed = {};
+    if (wanted) { onGap(true); tryStart(); } else onChange();
+  };
   const FATAL = {
     'not-allowed': 'Permesso microfono negato dal browser (not-allowed).',
     'service-not-allowed': 'Servizio di dettatura non disponibile (service-not-allowed).',
@@ -495,34 +1098,59 @@ function createRecognizer(onWord, onHint, onChange) {
   rec.onerror = (e) => {
     if (FATAL[e.error]) {
       wanted = false;
-      showMsg(FATAL[e.error] + ' Passo alla modalità manuale: spazio o tocco = via/pausa, 🐢/🐇 = velocità.');
+      clearTimeout(retry);
       enableManualFallback();
+      showMsg(FATAL[e.error] + ' Passo alla modalità manuale: Avvia, spazio o tocco = via/pausa, 🐢/🐇 = velocità.');
       onChange();
     }
   };
   return {
-    start() { wanted = true; showMsg(''); try { rec.start(); } catch (e) {} },
-    stop() { wanted = false; try { rec.stop(); } catch (e) {} },
+    start() { wanted = true; showMsg(''); tryStart(); },
+    stop() { wanted = false; clearTimeout(retry); try { rec.stop(); } catch (e) {} },
     get active() { return wanted; }
   };
 }
 
-mic = createRecognizer(feed, feedHint, updateView);
-if (mic) {
-  $('btnMic').hidden = false;
-} else {
+// --- avvio ---
+mic = createRecognizer(feed, feedHint, refreshStatus, (down) => {
+  if (!pacer) return;
+  if (down) pacer.micDown(now()); else pacer.micUp(now());
+  kick();
+});
+if (!mic) {
   $('btnSlower').hidden = false;
   $('btnFaster').hidden = false;
-  showMsg('Questo browser non ha il riconoscimento vocale: modalità manuale (spazio = via/pausa, 🐢/🐇 = velocità).');
+  showMsg('Questo browser non ha il riconoscimento vocale: modalità manuale (Avvia o spazio = via/pausa, 🐢/🐇 = velocità).');
 }
+setPlayBtn(false);
+applyMirror();
+applyGuide();
+applyCol();
+
+const saved = store.get('tp_text');
+if (saved) loadText(saved, store.get('tp_name') || '');
 
 // --- modalità simulazione (?sim) ---
-if (/[?&]sim/.test(location.search)) {
+if (SIM) {
   $('simPanel').hidden = false;
+  // 5 parole una dopo l'altra, al passo di chi legge
   $('simRead').onclick = () => {
-    for (let k = 0; k < 5; k++) { const t = tokens[tracker ? tracker.position + 1 : 0]; if (t) feed(t.text); }
+    let k = 0;
+    const one = () => {
+      const t = tokens[tracker ? tracker.position + 1 : 0];
+      if (t) feed(t.text);
+      if (++k < 5) setTimeout(one, 400);
+    };
+    one();
   };
-  $('simOff').onclick = () => ['allora','volevo','raccontarvi','una','cosa'].forEach(feed);
+  $('simOff').onclick = () => 'allora volevo raccontarvi un aneddoto divertente capitato stamattina'.split(' ').forEach(feed);
+  // come Safari dopo una pausa: microfono giù per 1 secondo
+  $('simGap').onclick = () => {
+    if (!pacer) return;
+    pacer.micDown(now());
+    kick();
+    setTimeout(() => { pacer.micUp(now()); kick(); }, 1000);
+  };
   $('simInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.target.value.trim().split(/\s+/).forEach(feed); e.target.value = ''; }
   });
