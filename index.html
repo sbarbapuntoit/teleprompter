@@ -108,6 +108,7 @@
   <button id="btnCol" title="Larghezza del testo: piena, 80%, 60%, 40%">↔ Testo: pieno</button>
   <button id="btnMirror" title="Specchio">🪞</button>
   <button id="btnCinema" title="Tutto schermo (F)">⛶</button>
+  <button id="btnLog" hidden title="Copia il registro del microfono">📋 Registro</button>
   <span id="fileName"></span>
   <span id="msg" hidden></span>
 </div>
@@ -707,6 +708,17 @@
 const $ = (id) => document.getElementById(id);
 const { tokenize, Tracker, Pacer, yAt } = TeleEngine;
 const SIM = /[?&]sim/.test(location.search);
+const DIAG = /[?&]diag/.test(location.search);
+// registro del microfono (ultimi 300 eventi, resta anche ricaricando): si legge con ?diag
+const diagLog = (() => { try { return JSON.parse(localStorage.getItem('tp_log') || '[]'); } catch (e) { return []; } })();
+let diagSave = null;
+function diag(t) {
+  const d = new Date();
+  diagLog.push(d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0') + ' ' + t);
+  if (diagLog.length > 300) diagLog.splice(0, diagLog.length - 300);
+  clearTimeout(diagSave);
+  diagSave = setTimeout(() => { try { localStorage.setItem('tp_log', JSON.stringify(diagLog)); } catch (e) {} }, 1000);
+}
 const now = () => performance.now();
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
@@ -839,8 +851,9 @@ function refreshStatus() {
 // se si scorre a mano a microfono fermo, il testo non viene riportato indietro
 ['wheel', 'touchmove'].forEach((ev) => document.addEventListener(ev, () => { if (!voiceOn()) follow = false; }, { passive: true }));
 
-let savedWps = 0;
+let savedWps = 0, lastState = '';
 function onVoice(r) {
+  if (r.state !== lastState) { diag('stato ' + r.state + ' alla parola ' + (r.position + 1) + (tokens[r.position] ? ' «' + tokens[r.position].text + '»' : '')); lastState = r.state; }
   pacer.voice(r, now());
   if (Math.abs(pacer.wps - savedWps) > 0.1) { savedWps = pacer.wps; store.set('tp_wps', pacer.wps.toFixed(2)); }
   follow = true;
@@ -1060,45 +1073,75 @@ function createRecognizer(onWord, onHint, onChange, onGap) {
   rec.lang = 'it-IT';
   rec.continuous = true;
   rec.interimResults = true;
-  let wanted = false, listening = false, retry = null;
-  let consumed = {}; // per result index: parole già inviate al motore
+  let wanted = false, listening = false, retry = null, dog = null, giveUp = null;
+  // parole già mandate al motore in questa sessione, nell'ordine del trascritto
+  let fed = [];
+  const same = (a, b) => a.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   // Safari dopo una pausa chiude il riconoscimento e a volte non riparte al primo colpo:
-  // si riprova finché non arriva "onstart"
+  // si riprova finché non arriva "onstart" (o un risultato)
   function tryStart() {
     clearTimeout(retry);
     if (!wanted || listening) return;
     try { rec.start(); } catch (e) {}
     retry = setTimeout(tryStart, 800);
   }
-  rec.onstart = () => { listening = true; clearTimeout(retry); onGap(false); };
-  rec.onresult = (e) => {
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const res = e.results[i];
-      const words = res[0].transcript.trim().split(/\s+/).filter(Boolean);
-      // nei risultati provvisori l'ultima parola può ancora cambiare: si aspetta
-      const stable = res.isFinal ? words.length : Math.max(0, words.length - 1);
-      for (let k = consumed[i] || 0; k < stable; k++) onWord(words[k]);
-      consumed[i] = Math.max(consumed[i] || 0, stable);
-      // l'ultima parola provvisoria viene passata come "suggerimento" a basso rischio
-      if (!res.isFinal && words.length > 0 && consumed[i] === words.length - 1) {
-        onHint(words[words.length - 1]);
-      }
-    }
-  };
-  rec.onend = () => {
+  // Safari su iPhone a volte smette di mandare parole senza chiudere né dare errore
+  // (microfono acceso, niente risultati): dopo STALL_MS di silenzio si riavvia la sessione.
+  // In una pausa vera il riavvio non fa danni.
+  const STALL_MS = 5000;
+  function arm() {
+    clearTimeout(dog);
+    if (wanted) dog = setTimeout(stalled, STALL_MS);
+  }
+  function stalled() {
+    if (!wanted || !listening) return;
+    diag('fermo da ' + STALL_MS / 1000 + 's: riavvio');
+    try { rec.abort(); } catch (e) {}
+    // se Safari non manda nemmeno onend, si riparte lo stesso
+    clearTimeout(giveUp);
+    giveUp = setTimeout(() => { if (wanted && listening) { diag('niente onend: riparto'); closed(); } }, 600);
+  }
+  function closed() {
+    clearTimeout(giveUp);
     listening = false;
-    consumed = {};
-    if (wanted) { onGap(true); tryStart(); } else onChange();
+    fed = [];
+    if (wanted) { onGap(true); tryStart(); arm(); } else { clearTimeout(dog); onChange(); }
+  }
+  rec.onstart = () => { listening = true; clearTimeout(retry); diag('start'); arm(); onGap(false); };
+  rec.onresult = (e) => {
+    if (!listening) { listening = true; clearTimeout(retry); onGap(false); }
+    arm();
+    // si ricostruisce tutto il trascritto a ogni evento: Safari a volte ricomincia
+    // da capo o riscrive i risultati precedenti, contare per indice non regge
+    const all = [];
+    for (let i = 0; i < e.results.length; i++) {
+      e.results[i][0].transcript.trim().split(/\s+/).filter(Boolean).forEach((w) => all.push(w));
+    }
+    const last = e.results[e.results.length - 1];
+    // nei risultati provvisori l'ultima parola può ancora cambiare: si aspetta
+    const stable = !last || last.isFinal ? all.length : Math.max(0, all.length - 1);
+    let k = 0;
+    while (k < fed.length && k < all.length && same(fed[k], all[k])) k++;
+    let from;
+    if (k >= fed.length) from = fed.length;                          // solo parole in coda: normale
+    else if (k > 0 && fed.length - k <= 3) from = Math.min(fed.length, all.length); // ritocco delle ultime parole: già lette
+    else { from = k; diag('trascritto ricominciato: ' + fed.length + ' → ' + all.length + ' parole'); } // ricominciato da capo
+    for (let j = from; j < stable; j++) onWord(all[j]);
+    fed = all.slice(0, Math.max(stable, Math.min(from, all.length)));
+    // l'ultima parola provvisoria viene passata come "suggerimento" a basso rischio
+    if (last && !last.isFinal && all.length > 0 && fed.length === all.length - 1) onHint(all[all.length - 1]);
   };
+  rec.onend = () => { diag('end'); closed(); };
   const FATAL = {
     'not-allowed': 'Permesso microfono negato dal browser (not-allowed).',
     'service-not-allowed': 'Servizio di dettatura non disponibile (service-not-allowed).',
     'audio-capture': 'Microfono non trovato o occupato da un\'altra app (audio-capture).'
   };
   rec.onerror = (e) => {
+    diag('errore ' + e.error);
     if (FATAL[e.error]) {
       wanted = false;
-      clearTimeout(retry);
+      clearTimeout(retry); clearTimeout(dog); clearTimeout(giveUp);
       enableManualFallback();
       showMsg(FATAL[e.error] + ' Passo alla modalità manuale: Avvia, spazio o tocco = via/pausa, 🐢/🐇 = velocità.');
       onChange();
@@ -1106,7 +1149,7 @@ function createRecognizer(onWord, onHint, onChange, onGap) {
   };
   return {
     start() { wanted = true; showMsg(''); tryStart(); },
-    stop() { wanted = false; clearTimeout(retry); try { rec.stop(); } catch (e) {} },
+    stop() { wanted = false; clearTimeout(retry); clearTimeout(dog); clearTimeout(giveUp); try { rec.stop(); } catch (e) {} },
     get active() { return wanted; }
   };
 }
@@ -1123,6 +1166,15 @@ if (!mic) {
   showMsg('Questo browser non ha il riconoscimento vocale: modalità manuale (Avvia o spazio = via/pausa, 🐢/🐇 = velocità).');
 }
 setPlayBtn(false);
+if (DIAG) {
+  $('btnLog').hidden = false;
+  $('btnLog').onclick = () => {
+    const t = diagLog.join('\n') || '(vuoto)';
+    const ok = () => showMsg('Registro copiato (' + diagLog.length + ' righe): incollalo in chat.');
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, () => showMsg(t));
+    else showMsg(t);
+  };
+}
 applyMirror();
 applyGuide();
 applyCol();
